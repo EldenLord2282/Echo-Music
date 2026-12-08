@@ -320,7 +320,7 @@ class EchoCard extends StatelessWidget {
     return Padding(
       padding: margin,
       child: Material(
-        color: color ?? scheme.translucentCard,
+        color: color ?? EchoGlass.of(context).cardColor(scheme),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
           side: scheme.glassOutline,
@@ -362,7 +362,11 @@ class RoundIconButton extends StatelessWidget {
       child: Material(
         color:
             background ??
-            (filled ? scheme.primary : scheme.surfaceContainerHigh),
+            (filled
+                ? scheme.primary
+                : scheme.surfaceContainerHigh.withValues(
+                    alpha: EchoGlass.of(context).mix(1, 0.54),
+                  )),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),

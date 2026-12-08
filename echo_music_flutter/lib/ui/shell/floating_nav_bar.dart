@@ -162,7 +162,9 @@ class FloatingNavBar extends StatelessWidget {
                   opacity: searchSelected ? 1 : 0,
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: DecoratedBox(decoration: scheme.glassSelection),
+                    child: DecoratedBox(
+                      decoration: scheme.glassSelection(EchoGlass.of(context)),
+                    ),
                   ),
                 ),
               ),
@@ -258,7 +260,7 @@ class _PrimaryTabsState extends State<_PrimaryTabs> {
                       : 0,
                   child: AnimatedAlign(
                     duration: _dragIndex == null ? duration : Duration.zero,
-                    curve: Curves.easeOutCubic,
+                    curve: EchoTheme.glassCurve,
                     alignment: AlignmentDirectional(
                       2 * position / (items.length - 1) - 1,
                       0,
@@ -268,9 +270,18 @@ class _PrimaryTabsState extends State<_PrimaryTabs> {
                       height: double.infinity,
                       child: Padding(
                         padding: const EdgeInsets.all(5),
-                        child: DecoratedBox(
-                          key: const ValueKey('nav-selection'),
-                          decoration: scheme.glassSelection,
+                        child: AnimatedScale(
+                          duration: duration,
+                          curve: EchoTheme.glassCurve,
+                          scale: _dragIndex == null || duration == Duration.zero
+                              ? 1
+                              : 1.07,
+                          child: DecoratedBox(
+                            key: const ValueKey('nav-selection'),
+                            decoration: scheme.glassSelection(
+                              EchoGlass.of(context),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -316,8 +327,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final color = selected
         ? scheme.onPrimaryContainer
         : scheme.onSurfaceVariant;
@@ -332,28 +342,12 @@ class _NavItem extends StatelessWidget {
         borderRadius: BorderRadius.circular(32),
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(selected ? activeIcon : icon, color: color, size: 22),
-              if (selected) ...[
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+        child: Center(
+          child: AnimatedScale(
+            scale: selected ? 1.10 : 1,
+            duration: EchoTheme.motionDuration(context),
+            curve: EchoTheme.glassCurve,
+            child: Icon(selected ? activeIcon : icon, color: color, size: 24),
           ),
         ),
       ),

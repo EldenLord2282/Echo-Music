@@ -128,10 +128,16 @@ void main() {
       ),
     );
 
-    testWidgets('expanded bar shows every tab', (tester) async {
+    testWidgets('expanded bar shows icons with accessible tab names', (
+      tester,
+    ) async {
       int? tapped;
       await tester.pumpWidget(host(0, onTap: (i) => tapped = i));
-      expect(find.text('Library'), findsOneWidget);
+      for (final label in ['Home', 'Explore', 'Library']) {
+        expect(find.text(label), findsNothing);
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+      expect(find.byIcon(Icons.library_music_rounded), findsOneWidget);
       await tester.tap(find.byIcon(Icons.home_outlined));
       expect(tapped, 0);
     });
@@ -150,7 +156,7 @@ void main() {
 
       expect(mid, greaterThan(start));
       expect(mid, lessThan(end));
-      expect(find.text('Library'), findsOneWidget);
+      expect(find.byIcon(Icons.library_music_rounded), findsOneWidget);
     });
 
     testWidgets('dragging previews a tab and selects it on release', (

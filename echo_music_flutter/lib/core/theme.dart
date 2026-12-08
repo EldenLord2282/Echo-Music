@@ -2,6 +2,36 @@ import 'package:flutter/material.dart';
 
 import '../data/settings.dart';
 
+/// Intensity of the transparent appearance, interpolated with the app theme.
+class EchoGlass extends ThemeExtension<EchoGlass> {
+  const EchoGlass({this.strength = 0});
+
+  final double strength;
+
+  static EchoGlass of(BuildContext context) =>
+      MediaQuery.highContrastOf(context)
+      ? const EchoGlass()
+      : Theme.of(context).extension<EchoGlass>() ?? const EchoGlass();
+
+  double mix(double standard, double transparent) =>
+      standard + (transparent - standard) * strength;
+
+  Color cardColor(ColorScheme scheme) =>
+      scheme.surfaceContainerHighest.withValues(alpha: mix(0.55, 0.32));
+
+  Color panelColor(ColorScheme scheme) =>
+      scheme.surfaceContainerHigh.withValues(alpha: mix(0.96, 0.80));
+
+  @override
+  EchoGlass copyWith({double? strength}) =>
+      EchoGlass(strength: strength ?? this.strength);
+
+  @override
+  EchoGlass lerp(covariant EchoGlass? other, double t) => other == null
+      ? this
+      : EchoGlass(strength: strength + (other.strength - strength) * t);
+}
+
 /// Echo Music's accent palette and glass surfaces for light and dark mode.
 class EchoTheme {
   EchoTheme._();
@@ -13,7 +43,9 @@ class EchoTheme {
   static Duration motionDuration(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
-      : const Duration(milliseconds: 300);
+      : const Duration(milliseconds: 350);
+
+  static const glassCurve = Cubic(0.22, 0.82, 0.27, 1);
 
   static String? _fontFamily(AppFont font) {
     switch (font) {
@@ -47,6 +79,11 @@ class EchoTheme {
       );
     }
     final family = _fontFamily(settings.appFont);
+    final glass = settings.transparentTheme
+        ? const EchoGlass(strength: 1)
+        : const EchoGlass();
+    final cardColor = glass.cardColor(scheme);
+    final panelColor = glass.panelColor(scheme);
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -55,6 +92,7 @@ class EchoTheme {
       scaffoldBackgroundColor: Colors.transparent,
       pageTransitionsTheme: const _EchoPageTransitions(),
       splashFactory: InkRipple.splashFactory,
+      extensions: [glass],
     );
     final text = base.textTheme;
     return base.copyWith(
@@ -84,7 +122,7 @@ class EchoTheme {
         iconTheme: IconThemeData(color: scheme.onSurface),
       ),
       cardTheme: CardThemeData(
-        color: scheme.translucentCard,
+        color: cardColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -94,7 +132,7 @@ class EchoTheme {
         margin: EdgeInsets.zero,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: scheme.translucentCard,
+        backgroundColor: cardColor,
         selectedColor: scheme.primaryContainer,
         side: scheme.glassOutline,
         shape: RoundedRectangleBorder(
@@ -105,9 +143,9 @@ class EchoTheme {
         showCheckmark: false,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: scheme.glassPanel,
+        backgroundColor: panelColor,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: scheme.glassPanel,
+        modalBackgroundColor: panelColor,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           side: scheme.glassOutline,
@@ -115,7 +153,7 @@ class EchoTheme {
         showDragHandle: true,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.glassPanel,
+        backgroundColor: panelColor,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
@@ -149,7 +187,7 @@ class EchoTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.translucentCard,
+        fillColor: cardColor,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
           borderSide: scheme.glassOutline,
@@ -182,22 +220,18 @@ extension EchoColors on ColorScheme {
 
   BorderSide get glassOutline => BorderSide(color: glassRim);
 
-  Color get translucentCard => surfaceContainerHighest.withValues(alpha: 0.55);
-
-  Color get glassPanel => surfaceContainerHigh.withValues(alpha: 0.96);
-
-  BoxDecoration get glassSelection => BoxDecoration(
-    borderRadius: BorderRadius.circular(26),
-    border: Border.all(color: glassRim),
+  BoxDecoration glassSelection(EchoGlass glass) => BoxDecoration(
+    borderRadius: BorderRadius.circular(28),
+    border: Border.all(color: glassRim.withValues(alpha: glass.mix(0.55, 0.8))),
     gradient: LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
       colors: [
         Color.alphaBlend(
-          Colors.white.withValues(alpha: 0.20),
+          Colors.white.withValues(alpha: glass.mix(0.20, 0.33)),
           primaryContainer,
-        ),
-        primaryContainer,
+        ).withValues(alpha: glass.mix(1, 0.90)),
+        primaryContainer.withValues(alpha: glass.mix(1, 0.76)),
       ],
     ),
   );
@@ -217,6 +251,7 @@ class _EchoPageTransitions extends PageTransitionsTheme {
     Widget child,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final glass = EchoGlass.of(context);
     final solid =
         scheme.surface == Colors.black || MediaQuery.highContrastOf(context);
     return super.buildTransitions(
@@ -234,12 +269,12 @@ class _EchoPageTransitions extends PageTransitionsTheme {
                   end: Alignment.bottomRight,
                   colors: [
                     Color.alphaBlend(
-                      scheme.primary.withValues(alpha: 0.12),
+                      scheme.primary.withValues(alpha: glass.mix(0.12, 0.22)),
                       scheme.surface,
                     ),
                     scheme.surface,
                     Color.alphaBlend(
-                      scheme.tertiary.withValues(alpha: 0.10),
+                      scheme.tertiary.withValues(alpha: glass.mix(0.10, 0.23)),
                       scheme.surface,
                     ),
                   ],

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../data/database.dart';
 import '../../data/download_manager.dart';
@@ -119,9 +120,13 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final glass = EchoGlass.of(context);
     return Material(
-      color: scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(24),
+      color: scheme.surfaceContainerHigh.withValues(alpha: glass.mix(1, 0.44)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: glass.strength > 0 ? scheme.glassOutline : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -273,6 +278,13 @@ class AppearanceSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Settings.instance;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => _appearancePage(context, s),
+    );
+  }
+
+  Widget _appearancePage(BuildContext context, Settings s) {
     const colors = [
       0xFFED5564,
       0xFFE91E63,
@@ -295,6 +307,17 @@ class AppearanceSettings extends StatelessWidget {
     return _SettingsPage(
       title: 'Appearance',
       groups: [
+        _Group(
+          children: [
+            _Switch(
+              icon: Icons.blur_on_rounded,
+              title: 'Transparent Theme',
+              subtitle: 'Clearer glass across the app',
+              value: s.transparentTheme,
+              onChanged: (v) => s.transparentTheme = v,
+            ),
+          ],
+        ),
         _Group(
           children: [
             _Row(

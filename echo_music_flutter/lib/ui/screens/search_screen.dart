@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/errors.dart';
+import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../../data/settings.dart';
 import '../../innertube/models/yt_item.dart';
@@ -11,6 +12,7 @@ import '../../innertube/pages/pages.dart';
 import '../../innertube/youtube.dart';
 import '../../playback/player_controller.dart';
 import '../components/common.dart';
+import '../components/glass_surface.dart';
 import '../components/items.dart';
 import '../shell/app_navigator.dart';
 import 'search_categories.dart';
@@ -26,7 +28,8 @@ import 'search_categories.dart';
 /// - Submitted: the summary, or the results of one filter, paginated.
 class SearchScreen extends StatefulWidget {
   final String? initialQuery;
-  const SearchScreen({super.key, this.initialQuery});
+  final YouTube? youtube;
+  const SearchScreen({super.key, this.initialQuery, this.youtube});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -36,7 +39,7 @@ class _SearchScreenState extends State<SearchScreen>
     with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
   final _focus = FocusNode();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   Timer? _debounce;
   Timer? _focusGuard;
 
@@ -57,6 +60,7 @@ class _SearchScreenState extends State<SearchScreen>
   bool _loading = false;
   bool _loadingMore = false;
   String? _error;
+  Object? _resultRequest;
 
   /// Moods & genres the browse categories open; shared by every search page.
   static Future<List<MoodAndGenres>>? _moodsRequest;
@@ -72,6 +76,7 @@ class _SearchScreenState extends State<SearchScreen>
   ];
 
   bool get _isTabRoot => widget.initialQuery == null;
+  YouTube get _youtube => widget.youtube ?? YouTube.instance;
 
   @override
   bool get wantKeepAlive => true;
@@ -129,7 +134,7 @@ class _SearchScreenState extends State<SearchScreen>
   Future<List<MoodAndGenres>?> _loadMoods() async {
     if (_moods != null) return _moods;
     try {
-      final moods = await (_moodsRequest ??= YouTube.instance.moodAndGenres());
+      final moods = await (_moodsRequest ??= _youtube.moodAndGenres());
       _moods = moods;
       return moods;
     } catch (_) {
@@ -176,7 +181,7 @@ class _SearchScreenState extends State<SearchScreen>
       _loadHistory();
       return;
     }
-    setState(() {});
+    setState(() => _suggestions = null);
     _fetchSuggestions(text);
   }
 
@@ -187,7 +192,7 @@ class _SearchScreenState extends State<SearchScreen>
     _debounce?.cancel();
     _debounce = Timer(delay, () async {
       try {
-        final s = await YouTube.instance.searchSuggestions(q);
+        final s = await _youtube.searchSuggestions(q);
         if (mounted && _active && _controller.text == q) {
           setState(() => _suggestions = s);
         }
@@ -218,6 +223,7 @@ class _SearchScreenState extends State<SearchScreen>
     }
     _controller.clear();
     setState(() {
+      _resultRequest = null;
       _submitted = '';
       _summary = null;
       _filtered = null;
@@ -255,7 +261,10 @@ class _SearchScreenState extends State<SearchScreen>
   }
 
   Future<void> _search(String q) async {
+    final request = Object();
+    final filterIndex = _filterIndex;
     setState(() {
+      _resultRequest = request;
       _submitted = q;
       _loading = true;
       _error = null;
@@ -263,23 +272,23 @@ class _SearchScreenState extends State<SearchScreen>
       _filtered = null;
     });
     try {
-      if (_filterIndex == null) {
-        final page = await YouTube.instance.searchSummary(q);
-        if (!mounted || _submitted != q) return;
+      if (filterIndex == null) {
+        final page = await _youtube.searchSummary(q);
+        if (!mounted || _resultRequest != request) return;
         setState(() {
           _summary = page;
           _loading = false;
         });
       } else {
-        final r = await YouTube.instance.search(q, _filters[_filterIndex!].$2);
-        if (!mounted || _submitted != q) return;
+        final r = await _youtube.search(q, _filters[filterIndex].$2);
+        if (!mounted || _resultRequest != request) return;
         setState(() {
           _filtered = r;
           _loading = false;
         });
       }
     } catch (e) {
-      if (!mounted || _submitted != q) return;
+      if (!mounted || _resultRequest != request) return;
       setState(() {
         _error = describeError(e);
         _loading = false;
@@ -309,7 +318,7 @@ class _SearchScreenState extends State<SearchScreen>
     if (f == null || f.continuation == null || _loadingMore) return;
     _loadingMore = true;
     try {
-      final more = await YouTube.instance.searchContinuation(f.continuation!);
+      final more = await _youtube.searchContinuation(f.continuation!);
       if (!mounted || _filtered != f) return;
       setState(
         () => _filtered = SearchResult(
@@ -345,8 +354,8 @@ class _SearchScreenState extends State<SearchScreen>
           child: Column(
             children: [
               AnimatedSize(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.fastOutSlowIn,
+                duration: EchoTheme.motionDuration(context),
+                curve: EchoTheme.glassCurve,
                 alignment: Alignment.topCenter,
                 child: idle
                     ? SizedBox(
@@ -369,41 +378,63 @@ class _SearchScreenState extends State<SearchScreen>
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: _searchBar(theme, settings),
+                child: _searchBar(theme),
               ),
               Expanded(
-                // The suggestions cover the results (or the grid), which
-                // keep their place for when the suggestions close.
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: _submitted.isEmpty
-                          ? _browseGrid()
-                          : Column(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: ChipsRow(
-                                    labels: _filters.map((f) => f.$1).toList(),
-                                    selected: _filterIndex,
-                                    onSelected: (i) {
-                                      setState(() => _filterIndex = i);
-                                      _search(_submitted);
-                                    },
-                                  ),
-                                ),
-                                Expanded(child: _results(settings)),
-                              ],
-                            ),
+                child: Padding(
+                  padding: idle
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.symmetric(horizontal: 12),
+                  child: Material(
+                    color: idle
+                        ? Colors.transparent
+                        : theme.colorScheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      side: idle
+                          ? BorderSide.none
+                          : theme.colorScheme.glassOutline,
                     ),
-                    if (_active)
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: theme.scaffoldBackgroundColor,
-                          child: _suggestionsList(theme, settings),
+                    clipBehavior: idle ? Clip.none : Clip.antiAlias,
+                    // Keep the results' scroll position while editing, but
+                    // paint and expose only the current search mode.
+                    child: IndexedStack(
+                      index: _active ? 1 : 0,
+                      sizing: StackFit.expand,
+                      children: [
+                        TickerMode(
+                          enabled: !_active,
+                          child: _submitted.isEmpty
+                              ? _browseGrid()
+                              : Column(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: 6,
+                                        bottom: 4,
+                                      ),
+                                      child: ChipsRow(
+                                        labels: _filters
+                                            .map((f) => f.$1)
+                                            .toList(),
+                                        selected: _filterIndex,
+                                        onSelected: (i) {
+                                          _filterIndex = i;
+                                          _search(_submitted);
+                                        },
+                                      ),
+                                    ),
+                                    Expanded(child: _results(settings)),
+                                  ],
+                                ),
                         ),
-                      ),
-                  ],
+                        if (_active)
+                          _suggestionsList(settings)
+                        else
+                          const SizedBox.shrink(),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -413,17 +444,11 @@ class _SearchScreenState extends State<SearchScreen>
     );
   }
 
-  /// Material You stadium-pill search bar.
-  Widget _searchBar(ThemeData theme, Settings settings) {
+  Widget _searchBar(ThemeData theme) {
     final scheme = theme.colorScheme;
-    final pureBlack = settings.pureBlack && theme.brightness == Brightness.dark;
     final showBack = _active || _submitted.isNotEmpty;
-    return Material(
-      color: pureBlack
-          ? Colors.white.withValues(alpha: 0.12)
-          : scheme.surfaceContainerHigh,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
+    return GlassSurface(
+      radius: 29,
       child: InkWell(
         onTap: _active ? null : _activateAndFocus,
         child: SizedBox(
@@ -467,6 +492,7 @@ class _SearchScreenState extends State<SearchScreen>
                     style: TextStyle(color: scheme.onSurface, fontSize: 16),
                     decoration: InputDecoration.collapsed(
                       hintText: 'Artists, Songs, Lyrics & More',
+                      filled: false,
                       hintStyle: TextStyle(
                         color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
                         fontSize: 16,
@@ -522,7 +548,7 @@ class _SearchScreenState extends State<SearchScreen>
   /// Past searches while the bar is empty; while typing, only the items
   /// that match, as past searches and query suggestions filled the list
   /// ahead of what was being looked for.
-  Widget _suggestionsList(ThemeData theme, Settings settings) {
+  Widget _suggestionsList(Settings settings) {
     final bottom = MediaQuery.paddingOf(context).bottom + 16;
     final q = _controller.text.trim();
     final children = <Widget>[];
@@ -588,7 +614,12 @@ class _SearchScreenState extends State<SearchScreen>
 
   Widget _results(Settings settings) {
     final bottom = MediaQuery.paddingOf(context).bottom + 16;
-    if (_loading) return const ListShimmer(count: 8);
+    if (_loading) {
+      return const SingleChildScrollView(
+        physics: NeverScrollableScrollPhysics(),
+        child: ListShimmer(count: 8),
+      );
+    }
     if (_error != null) {
       return ErrorPlaceholder(
         message: _error!,

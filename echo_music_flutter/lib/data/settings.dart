@@ -61,6 +61,9 @@ class Settings extends ChangeNotifier {
   bool get pureBlack => _prefs.getBool('pureBlack') ?? false;
   set pureBlack(bool v) => _set('pureBlack', v);
 
+  bool get transparentTheme => _prefs.getBool('transparentTheme') ?? false;
+  set transparentTheme(bool v) => _set('transparentTheme', v);
+
   static const defaultThemeColor = 0xFFED5564;
   int get themeColor =>
       _prefs.getInt('selectedThemeColor') ?? defaultThemeColor;

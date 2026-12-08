@@ -11,16 +11,19 @@ class GlassSurface extends StatelessWidget {
 
   const GlassSurface({super.key, required this.child, this.radius = 24});
 
-  static final _blur = ImageFilter.blur(sigmaX: 16, sigmaY: 16);
+  static final _blur = ImageFilter.blur(sigmaX: 18, sigmaY: 18);
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final glass = EchoGlass.of(context);
     final highContrast = MediaQuery.highContrastOf(context);
     final borderRadius = BorderRadius.circular(radius);
     final tint = scheme.surfaceContainerHigh;
     final shadow = scheme.shadow.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.26 : 0.11,
+      alpha: scheme.brightness == Brightness.dark
+          ? glass.mix(0.26, 0.23)
+          : glass.mix(0.11, 0.08),
     );
 
     return DecoratedBox(
@@ -38,12 +41,20 @@ class GlassSurface extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
                 colors: [
-                  tint.withValues(alpha: highContrast ? 1 : 0.84),
-                  scheme.surface.withValues(alpha: highContrast ? 1 : 0.68),
+                  tint.withValues(
+                    alpha: highContrast ? 1 : glass.mix(0.84, 0.57),
+                  ),
+                  scheme.surface.withValues(
+                    alpha: highContrast ? 1 : glass.mix(0.71, 0.39),
+                  ),
+                  tint.withValues(
+                    alpha: highContrast ? 1 : glass.mix(0.79, 0.47),
+                  ),
                 ],
+                stops: const [0, 0.67, 1],
               ),
             ),
             foregroundDecoration: BoxDecoration(
