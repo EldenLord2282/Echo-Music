@@ -6,8 +6,8 @@ import 'package:just_audio/just_audio.dart';
 import '../../playback/audio_handler.dart';
 import '../../playback/media_metadata.dart';
 import '../../playback/player_controller.dart';
+import '../components/glass_surface.dart';
 import '../components/thumbnail.dart';
-import '../shell/floating_nav_bar.dart';
 
 /// Floating glass mini player docked above the nav bar, or beside it when
 /// the nav bar has collapsed on scroll (port of `MiniPlayer` /

@@ -69,6 +69,9 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
     if (reduceMotion && _playerAnim.isAnimating) {
       _playerAnim.value = AppNavigator.playerExpanded.value ? 1 : 0;
     }
+    if (reduceMotion && _navAnim.isAnimating) {
+      _navAnim.value = _navCollapse.isCollapsed ? 1 : 0;
+    }
     _reduceMotion = reduceMotion;
   }
 
@@ -82,6 +85,10 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
   // tab content is not rebuilt while scrolling.
   void _onNavCollapseChanged() {
     final collapsed = _navCollapse.isCollapsed;
+    if (_reduceMotion) {
+      _navAnim.value = collapsed ? 1 : 0;
+      return;
+    }
     _navAnim.animateTo(
       collapsed ? 1 : 0,
       duration: Duration(milliseconds: collapsed ? 190 : 230),

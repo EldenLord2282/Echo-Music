@@ -103,7 +103,13 @@ void main() {
       double progress, {
       VoidCallback? onExpand,
       ValueChanged<int>? onTap,
+      int currentIndex = 2,
+      bool reduceMotion = false,
     }) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: child!,
+      ),
       home: Scaffold(
         body: Align(
           alignment: Alignment.bottomCenter,
@@ -111,7 +117,7 @@ void main() {
             width: 360,
             height: 64,
             child: FloatingNavBar(
-              currentIndex: 2,
+              currentIndex: currentIndex,
               onTap: onTap ?? (_) {},
               onSearch: () {},
               collapseProgress: progress,
@@ -128,6 +134,54 @@ void main() {
       expect(find.text('Library'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.home_outlined));
       expect(tapped, 0);
+    });
+
+    final selection = find.byKey(const ValueKey('nav-selection'));
+
+    testWidgets('one capsule slides between selected tabs', (tester) async {
+      await tester.pumpWidget(host(0, currentIndex: 0));
+      final start = tester.getCenter(selection).dx;
+
+      await tester.pumpWidget(host(0, currentIndex: 2));
+      await tester.pump(const Duration(milliseconds: 80));
+      final mid = tester.getCenter(selection).dx;
+      await tester.pumpAndSettle();
+      final end = tester.getCenter(selection).dx;
+
+      expect(mid, greaterThan(start));
+      expect(mid, lessThan(end));
+      expect(find.text('Library'), findsOneWidget);
+    });
+
+    testWidgets('dragging previews a tab and selects it on release', (
+      tester,
+    ) async {
+      final selected = <int>[];
+      await tester.pumpWidget(host(0, currentIndex: 0, onTap: selected.add));
+      final start = tester.getCenter(selection);
+      final destination = tester.getCenter(
+        find.byIcon(Icons.library_music_outlined),
+      );
+
+      final gesture = await tester.startGesture(start);
+      await gesture.moveBy(const Offset(30, 0));
+      await gesture.moveTo(destination);
+      await tester.pump();
+      expect(tester.getCenter(selection).dx, closeTo(destination.dx, 1));
+      expect(selected, isEmpty);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(selected, [2]);
+    });
+
+    testWidgets('Reduce Motion moves the capsule immediately', (tester) async {
+      await tester.pumpWidget(host(0, currentIndex: 0, reduceMotion: true));
+      final destination = tester.getCenter(
+        find.byIcon(Icons.library_music_outlined),
+      );
+      await tester.pumpWidget(host(0, currentIndex: 2, reduceMotion: true));
+      expect(tester.getCenter(selection).dx, closeTo(destination.dx, 1));
     });
 
     testWidgets('collapsed bar is a circle with the active tab that expands', (

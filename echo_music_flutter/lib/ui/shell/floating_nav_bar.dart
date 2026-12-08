@@ -1,6 +1,7 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
+
+import '../../core/theme.dart';
+import '../components/glass_surface.dart';
 
 /// iOS-26-style floating pill navigation bar with a standalone circular
 /// search tab (port of `AppFloatingNavBar` / `FloatingNavigationToolbar`).
@@ -46,7 +47,6 @@ class FloatingNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final glassColor = scheme.surfaceContainerHigh.withValues(alpha: 0.72);
     final p = collapseProgress.clamp(0.0, 1.0);
     final morphing = p > 0;
 
@@ -74,8 +74,7 @@ class FloatingNavBar extends StatelessWidget {
                 top: 0,
                 bottom: 0,
                 width: pillWidth,
-                child: _Glass(
-                  color: glassColor,
+                child: GlassSurface(
                   radius: 32,
                   child: Stack(
                     fit: StackFit.expand,
@@ -88,9 +87,14 @@ class FloatingNavBar extends StatelessWidget {
                             opacity: expandedAlpha,
                             child: OverflowBox(
                               alignment: Alignment.centerLeft,
-                              minWidth: pillFull,
-                              maxWidth: pillFull,
-                              child: _itemsRow(),
+                              minWidth: pillFull - 2,
+                              maxWidth: pillFull - 2,
+                              child: _PrimaryTabs(
+                                selectedIndex: searchSelected
+                                    ? null
+                                    : currentIndex,
+                                onTap: onTap,
+                              ),
                             ),
                           ),
                         ),
@@ -132,7 +136,7 @@ class FloatingNavBar extends StatelessWidget {
                     ignoring: morphing,
                     child: Opacity(
                       opacity: expandedAlpha,
-                      child: _searchButton(scheme, glassColor),
+                      child: _searchButton(context, scheme),
                     ),
                   ),
                 ),
@@ -143,40 +147,156 @@ class FloatingNavBar extends StatelessWidget {
     );
   }
 
-  Widget _itemsRow() => Row(
-    children: [
-      for (var i = 0; i < items.length; i++)
-        Expanded(
-          child: _NavItem(
-            icon: items[i].$1,
-            activeIcon: items[i].$2,
-            label: items[i].$3,
-            selected: !searchSelected && currentIndex == i,
-            onTap: () => onTap(i),
+  Widget _searchButton(BuildContext context, ColorScheme scheme) =>
+      GlassSurface(
+        radius: 32,
+        child: SizedBox(
+          width: height - 2,
+          height: height - 2,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: EchoTheme.motionDuration(context),
+                  opacity: searchSelected ? 1 : 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: DecoratedBox(decoration: scheme.glassSelection),
+                  ),
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: 'Search',
+                selected: searchSelected,
+                onTap: onSearch,
+                excludeSemantics: true,
+                child: InkWell(
+                  onTap: onSearch,
+                  customBorder: const CircleBorder(),
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: Colors.transparent,
+                  child: Icon(
+                    Icons.search_rounded,
+                    size: 26,
+                    color: searchSelected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-    ],
-  );
+      );
+}
 
-  Widget _searchButton(ColorScheme scheme, Color glassColor) => _Glass(
-    color: searchSelected ? scheme.primary : glassColor,
-    radius: 32,
-    child: SizedBox(
-      width: height,
-      height: height,
-      child: InkWell(
-        onTap: onSearch,
-        borderRadius: BorderRadius.circular(32),
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        child: Icon(
-          Icons.search_rounded,
-          size: 28,
-          color: searchSelected ? scheme.onPrimary : scheme.onSurface,
-        ),
-      ),
-    ),
-  );
+class _PrimaryTabs extends StatefulWidget {
+  final int? selectedIndex;
+  final ValueChanged<int> onTap;
+
+  const _PrimaryTabs({required this.selectedIndex, required this.onTap});
+
+  @override
+  State<_PrimaryTabs> createState() => _PrimaryTabsState();
+}
+
+class _PrimaryTabsState extends State<_PrimaryTabs> {
+  late int _lastSelectedIndex = widget.selectedIndex ?? 0;
+  double? _dragIndex;
+
+  @override
+  void didUpdateWidget(covariant _PrimaryTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedIndex case final index?) {
+      _lastSelectedIndex = index;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final duration = EchoTheme.motionDuration(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final items = FloatingNavBar.items;
+    final position = _dragIndex ?? _lastSelectedIndex.toDouble();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final tabWidth = width / items.length;
+
+        void updateDrag(Offset offset) {
+          final x = isRtl ? width - offset.dx : offset.dx;
+          setState(() {
+            _dragIndex = (x / tabWidth - 0.5).clamp(0.0, items.length - 1.0);
+          });
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (details) => updateDrag(details.localPosition),
+          onHorizontalDragUpdate: (details) =>
+              updateDrag(details.localPosition),
+          onHorizontalDragCancel: () => setState(() => _dragIndex = null),
+          onHorizontalDragEnd: (_) {
+            final index = _dragIndex?.round();
+            setState(() => _dragIndex = null);
+            if (index != null && index != widget.selectedIndex) {
+              widget.onTap(index);
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: duration,
+                  opacity: widget.selectedIndex != null || _dragIndex != null
+                      ? 1
+                      : 0,
+                  child: AnimatedAlign(
+                    duration: _dragIndex == null ? duration : Duration.zero,
+                    curve: Curves.easeOutCubic,
+                    alignment: AlignmentDirectional(
+                      2 * position / (items.length - 1) - 1,
+                      0,
+                    ),
+                    child: SizedBox(
+                      width: tabWidth,
+                      height: double.infinity,
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: DecoratedBox(
+                          key: const ValueKey('nav-selection'),
+                          decoration: scheme.glassSelection,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (final (i, item) in items.indexed)
+                    Expanded(
+                      child: _NavItem(
+                        icon: item.$1,
+                        activeIcon: item.$2,
+                        label: item.$3,
+                        selected: widget.selectedIndex == i,
+                        onTap: () => widget.onTap(i),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _NavItem extends StatelessWidget {
@@ -185,6 +305,7 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
   const _NavItem({
     required this.icon,
     required this.activeIcon,
@@ -195,112 +316,47 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final color = selected
-        ? scheme.onSurface
-        : scheme.onSurfaceVariant.withValues(alpha: 0.8);
-    final pill = scheme.surfaceContainerHighest;
-    return InkWell(
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      label: label,
+      selected: selected,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(32),
-      // The sliding pill is the tap feedback; the theme's grey splash and
-      // highlight would flash over the glass on every tab switch.
-      splashFactory: NoSplash.splashFactory,
-      highlightColor: Colors.transparent,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          // Fade the pill's own colour to zero alpha: lerping from
-          // Colors.transparent (transparent black) passes through grey.
-          color: pill.withValues(alpha: selected ? 0.9 : 0),
-          borderRadius: BorderRadius.circular(26),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(selected ? activeIcon : icon, color: color, size: 24),
-            if (selected) ...[
-              const SizedBox(width: 6),
-              // Fades out rather than overflowing on a narrow phone.
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: Theme.of(context).textTheme.labelLarge
-                      ?.copyWith(color: color, fontWeight: FontWeight.w700),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(32),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(selected ? activeIcon : icon, color: color, size: 22),
+              if (selected) ...[
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Frosted glass container (the "liquid glass" look without RenderEffect).
-class _Glass extends StatelessWidget {
-  final Widget child;
-  final Color color;
-  final double radius;
-  const _Glass({
-    required this.child,
-    required this.color,
-    required this.radius,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.25),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
+              ],
             ],
           ),
-          child: Material(color: Colors.transparent, child: child),
         ),
       ),
-    );
-  }
-}
-
-/// Frosted glass surface for reuse elsewhere (mini player).
-class GlassSurface extends StatelessWidget {
-  final Widget child;
-  final double radius;
-  final Color? color;
-  const GlassSurface({
-    super.key,
-    required this.child,
-    this.radius = 24,
-    this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return _Glass(
-      color: color ?? scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-      radius: radius,
-      child: child,
     );
   }
 }

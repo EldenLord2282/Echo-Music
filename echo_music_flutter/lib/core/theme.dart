@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../data/settings.dart';
 
-/// Echo Music design system (see DESIGN.md): seed-based Material color
-/// scheme, translucent `surfaceVariant @ 0.3` cards with 24dp radii, pure
-/// black option, bold sentence-case section titles.
+/// Echo Music's accent palette and glass surfaces for light and dark mode.
 class EchoTheme {
   EchoTheme._();
 
   static const seed = Color(0xFFED5564);
   static const cardRadius = 24.0;
   static const chipRadius = 18.0;
+
+  static Duration motionDuration(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 300);
 
   static String? _fontFamily(AppFont font) {
     switch (font) {
@@ -49,8 +52,9 @@ class EchoTheme {
       colorScheme: scheme,
       brightness: brightness,
       fontFamily: family,
-      scaffoldBackgroundColor: scheme.surface,
-      splashFactory: InkSparkle.splashFactory,
+      scaffoldBackgroundColor: Colors.transparent,
+      pageTransitionsTheme: const _EchoPageTransitions(),
+      splashFactory: InkRipple.splashFactory,
     );
     final text = base.textTheme;
     return base.copyWith(
@@ -80,17 +84,19 @@ class EchoTheme {
         iconTheme: IconThemeData(color: scheme.onSurface),
       ),
       cardTheme: CardThemeData(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        color: scheme.translucentCard,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(cardRadius),
+          side: scheme.glassOutline,
         ),
         margin: EdgeInsets.zero,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: scheme.surfaceContainerHigh,
+        backgroundColor: scheme.translucentCard,
         selectedColor: scheme.primaryContainer,
-        side: BorderSide.none,
+        side: scheme.glassOutline,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(chipRadius),
         ),
@@ -99,18 +105,22 @@ class EchoTheme {
         showCheckmark: false,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.glassPanel,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: scheme.surfaceContainerLow,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        modalBackgroundColor: scheme.glassPanel,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          side: scheme.glassOutline,
         ),
         showDragHandle: true,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surfaceContainerHigh,
+        backgroundColor: scheme.glassPanel,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: scheme.glassOutline,
+        ),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: scheme.onSurfaceVariant,
@@ -139,7 +149,11 @@ class EchoTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHigh,
+        fillColor: scheme.translucentCard,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: scheme.glassOutline,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
           borderSide: BorderSide.none,
@@ -161,6 +175,78 @@ class EchoTheme {
 }
 
 extension EchoColors on ColorScheme {
-  /// `surfaceVariant.copy(alpha = 0.3f)` card container used throughout the app.
-  Color get translucentCard => surfaceContainerHighest.withValues(alpha: 0.35);
+  Color get glassRim => Color.alphaBlend(
+    Colors.white.withValues(alpha: brightness == Brightness.dark ? 0.12 : 0.55),
+    outlineVariant.withValues(alpha: 0.32),
+  );
+
+  BorderSide get glassOutline => BorderSide(color: glassRim);
+
+  Color get translucentCard => surfaceContainerHighest.withValues(alpha: 0.55);
+
+  Color get glassPanel => surfaceContainerHigh.withValues(alpha: 0.96);
+
+  BoxDecoration get glassSelection => BoxDecoration(
+    borderRadius: BorderRadius.circular(26),
+    border: Border.all(color: glassRim),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.alphaBlend(
+          Colors.white.withValues(alpha: 0.20),
+          primaryContainer,
+        ),
+        primaryContainer,
+      ],
+    ),
+  );
+}
+
+/// Set an opaque backdrop per route so the glass sits over its own color wash
+/// during native page transitions, even when the previous page is visible.
+class _EchoPageTransitions extends PageTransitionsTheme {
+  const _EchoPageTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final solid =
+        scheme.surface == Colors.black || MediaQuery.highContrastOf(context);
+    return super.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          gradient: solid
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.alphaBlend(
+                      scheme.primary.withValues(alpha: 0.12),
+                      scheme.surface,
+                    ),
+                    scheme.surface,
+                    Color.alphaBlend(
+                      scheme.tertiary.withValues(alpha: 0.10),
+                      scheme.surface,
+                    ),
+                  ],
+                ),
+        ),
+        child: child,
+      ),
+    );
+  }
 }

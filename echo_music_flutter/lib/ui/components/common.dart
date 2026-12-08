@@ -321,7 +321,10 @@ class EchoCard extends StatelessWidget {
       padding: margin,
       child: Material(
         color: color ?? scheme.translucentCard,
-        borderRadius: BorderRadius.circular(radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: scheme.glassOutline,
+        ),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(radius),
