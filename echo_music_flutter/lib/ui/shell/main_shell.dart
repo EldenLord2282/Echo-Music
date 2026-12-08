@@ -31,7 +31,7 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
   late final AnimationController _playerAnim;
   late final AnimationController _navAnim;
   final _navCollapse = NavCollapseController();
-  double _dragStart = 0;
+  bool _reduceMotion = false;
 
   static const double navBarHeight = FloatingNavBar.height;
   static const double miniPlayerHeight = 64;
@@ -49,7 +49,9 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
     AppNavigator.currentTab.value = widget.initialTab;
     _playerAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      value: AppNavigator.playerExpanded.value ? 1 : 0,
+      duration: const Duration(milliseconds: 340),
+      reverseDuration: const Duration(milliseconds: 270),
     );
     _navAnim = AnimationController(
       vsync: this,
@@ -58,6 +60,16 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
     _navCollapse.addListener(_onNavCollapseChanged);
     AppNavigator.playerExpanded.addListener(_onPlayerExpandedChanged);
     AppNavigator.currentTab.addListener(_onTabChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion && _playerAnim.isAnimating) {
+      _playerAnim.value = AppNavigator.playerExpanded.value ? 1 : 0;
+    }
+    _reduceMotion = reduceMotion;
   }
 
   void _onTabChanged() {
@@ -78,10 +90,13 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
   }
 
   void _onPlayerExpandedChanged() {
-    if (AppNavigator.playerExpanded.value) {
+    final expanded = AppNavigator.playerExpanded.value;
+    if (_reduceMotion) {
+      _playerAnim.value = expanded ? 1 : 0;
+    } else if (expanded) {
       _playerAnim.animateTo(1, curve: Curves.easeOutCubic);
     } else {
-      _playerAnim.animateTo(0, curve: Curves.easeInCubic);
+      _playerAnim.animateBack(0, curve: Curves.easeOutCubic);
     }
   }
 
@@ -109,7 +124,6 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final tab = AppNavigator.currentTab.value;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final screenHeight = MediaQuery.sizeOf(context).height;
 
     return PopScope(
       canPop: false,
@@ -203,41 +217,45 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
                 ),
                 // Full player overlay.
                 if (hasPlayer)
-                  AnimatedBuilder(
-                    animation: _playerAnim,
-                    builder: (context, child) {
-                      final v = _playerAnim.value;
-                      if (v == 0) return const SizedBox.shrink();
-                      return Positioned(
-                        left: 0,
-                        right: 0,
-                        top: screenHeight * (1 - v),
-                        height: screenHeight,
-                        child: Opacity(opacity: v.clamp(0, 1), child: child),
-                      );
-                    },
-                    child: GestureDetector(
-                      onVerticalDragStart: (d) =>
-                          _dragStart = d.globalPosition.dy,
-                      onVerticalDragUpdate: (d) {
-                        final delta =
-                            (d.globalPosition.dy - _dragStart) / screenHeight;
-                        if (delta > 0) {
-                          _playerAnim.value = (1 - delta).clamp(0, 1);
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _playerAnim,
+                      builder: (context, child) {
+                        final progress = _playerAnim.value;
+                        if (progress == 0 &&
+                            !AppNavigator.playerExpanded.value) {
+                          return const SizedBox.shrink();
                         }
+                        return IgnorePointer(
+                          ignoring: !AppNavigator.playerExpanded.value,
+                          child: FractionalTranslation(
+                            translation: Offset(0, 1 - progress),
+                            child: child,
+                          ),
+                        );
                       },
-                      onVerticalDragEnd: (d) {
-                        final fling =
-                            d.primaryVelocity != null &&
-                            d.primaryVelocity! > 600;
-                        if (fling || _playerAnim.value < 0.7) {
-                          AppNavigator.playerExpanded.value = false;
-                          _playerAnim.animateTo(0, curve: Curves.easeInCubic);
-                        } else {
-                          _playerAnim.animateTo(1, curve: Curves.easeOutCubic);
-                        }
-                      },
-                      child: const FullPlayer(),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => GestureDetector(
+                          onVerticalDragStart: (_) => _playerAnim.stop(),
+                          onVerticalDragUpdate: (details) {
+                            final delta =
+                                details.delta.dy / constraints.maxHeight;
+                            _playerAnim.value = (_playerAnim.value - delta)
+                                .clamp(0.0, 1.0);
+                          },
+                          onVerticalDragCancel: _onPlayerExpandedChanged,
+                          onVerticalDragEnd: (details) {
+                            final fling =
+                                details.velocity.pixelsPerSecond.dy > 600;
+                            if (fling || _playerAnim.value < 0.7) {
+                              AppNavigator.closePlayer();
+                            } else {
+                              _onPlayerExpandedChanged();
+                            }
+                          },
+                          child: const RepaintBoundary(child: FullPlayer()),
+                        ),
+                      ),
                     ),
                   ),
               ],

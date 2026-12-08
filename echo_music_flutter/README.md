@@ -1,6 +1,6 @@
 # Echo Music (Flutter: iOS, macOS, Windows & Linux)
 
-Flutter port of the [Echo Music](../Echo-Music) Android app so it can run on iPhone, iPad, Mac, Windows and Linux.
+Flutter port of the [Echo Music](../README.md) Android app so it can run on iPhone, iPad, Mac, Windows and Linux.
 It streams from YouTube Music ad-free, with synced lyrics, offline downloads, a local
 library/history database, and background playback with lock-screen / Control Center controls.
 
@@ -45,9 +45,7 @@ The window opens at 1100×780 and can't shrink below 380×640, since the UI is t
 
 ### Windows and Linux
 
-Each has to be built on its own OS. The `Flutter Desktop` GitHub Actions workflow
-(`.github/workflows/flutter-desktop.yml` at the repo root) builds both on every push that
-touches `echo_music_flutter/`, and on demand; download the results from the run's Artifacts.
+Each has to be built on its own OS.
 
 - **Windows:** `fvm flutter build windows --release` → `build/windows/x64/runner/Release/`
   (`EchoMusic.exe` plus its DLLs; ship the whole folder).
@@ -64,6 +62,13 @@ Platform differences:
 - Signing in isn't available on Linux, because `flutter_inappwebview` has no Linux support.
 
 ### On your iPhone
+
+The [Build iOS IPA workflow](../.github/workflows/ios-build.yml) packages an
+unsigned `EchoMusic-unsigned.ipa` in the `EchoMusic-unsigned-iOS` artifact.
+Download the artifact from the successful run and sign the IPA with a tool such
+as AltStore or Sideloadly when installing it.
+
+To build and run from Xcode:
 
 1. `open ios/Runner.xcworkspace`
 2. Select the **Runner** target → *Signing & Capabilities* → pick your **Team**

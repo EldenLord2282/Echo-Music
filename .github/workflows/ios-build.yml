@@ -1,0 +1,51 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, 'ios/**']
+    paths:
+      - 'echo_music_flutter/**'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: echo_music_flutter
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read pinned Flutter version
+        id: flutter
+        run: echo "version=$(jq -er .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          channel: stable
+          cache: true
+
+      - name: Build for iPhone
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          staging_dir=$(mktemp -d)
+          mkdir "$staging_dir/Payload"
+          ditto build/ios/iphoneos/Runner.app "$staging_dir/Payload/Runner.app"
+          (cd "$staging_dir" && zip -qry "$GITHUB_WORKSPACE/echo_music_flutter/build/EchoMusic-unsigned.ipa" Payload)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EchoMusic-unsigned-iOS
+          path: echo_music_flutter/build/EchoMusic-unsigned.ipa
+          if-no-files-found: error
