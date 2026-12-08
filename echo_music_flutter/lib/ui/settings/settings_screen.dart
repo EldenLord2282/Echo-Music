@@ -127,7 +127,9 @@ class _Group extends StatelessWidget {
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: glass.strength > 0 ? scheme.glassOutline : BorderSide.none,
+        side: glass.strength > 0 || glass.liquid > 0
+            ? glass.outline(scheme)
+            : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -384,9 +386,11 @@ class AppearanceSettings extends StatelessWidget {
                 runSpacing: 10,
                 children: [
                   ChoiceChip(
-                    label: const Text('Clear'),
-                    selected: s.themeColor == Settings.clearThemeColor,
-                    onSelected: (_) => s.themeColor = Settings.clearThemeColor,
+                    avatar: const Icon(Icons.blur_on_rounded, size: 18),
+                    label: const Text('Liquid Glass'),
+                    selected: s.themeColor == Settings.liquidGlassThemeColor,
+                    onSelected: (_) =>
+                        s.themeColor = Settings.liquidGlassThemeColor,
                   ),
                   for (final c in colors)
                     GestureDetector(
@@ -432,7 +436,7 @@ class AppearanceSettings extends StatelessWidget {
             _Switch(
               icon: Icons.waves_rounded,
               title: 'Follow the beat',
-              subtitle: 'Soft waves in the colours of the cover art',
+              subtitle: 'Drifting colours and brighter waves on the beat',
               value: s.ambientLighting,
               onChanged: (v) => s.ambientLighting = v,
             ),

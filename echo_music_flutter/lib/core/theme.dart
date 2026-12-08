@@ -5,20 +5,32 @@ import '../ui/player/ambient_lighting.dart';
 
 /// Intensity of the transparent appearance, interpolated with the app theme.
 class EchoGlass extends ThemeExtension<EchoGlass> {
-  const EchoGlass({this.strength = 0, this.clear = 0});
+  const EchoGlass({this.strength = 0, this.liquid = 0});
 
   final double strength;
-  final double clear;
+  final double liquid;
 
   static EchoGlass of(BuildContext context) =>
       MediaQuery.highContrastOf(context)
       ? const EchoGlass()
       : Theme.of(context).extension<EchoGlass>() ?? const EchoGlass();
 
-  double mix(double standard, double transparent, [double? untinted]) =>
-      standard +
-      (transparent - standard) * strength +
-      ((untinted ?? transparent) - transparent) * strength * clear;
+  double mix(double standard, double transparent, [double? liquidValue]) {
+    final opacity = standard + (transparent - standard) * strength;
+    if (liquidValue == null) return opacity;
+    return opacity +
+        (liquidValue - opacity) * liquid * (0.65 + strength * 0.35);
+  }
+
+  BorderSide outline(ColorScheme scheme) => BorderSide(
+    color: Color.lerp(
+      scheme.glassRim,
+      Colors.white.withValues(
+        alpha: scheme.brightness == Brightness.dark ? 0.25 : 0.72,
+      ),
+      liquid,
+    )!,
+  );
 
   Color cardColor(ColorScheme scheme) =>
       scheme.surfaceContainerHighest.withValues(alpha: mix(0.55, 0.32, 0.16));
@@ -27,9 +39,9 @@ class EchoGlass extends ThemeExtension<EchoGlass> {
       scheme.surfaceContainerHigh.withValues(alpha: mix(0.96, 0.80, 0.68));
 
   @override
-  EchoGlass copyWith({double? strength, double? clear}) => EchoGlass(
+  EchoGlass copyWith({double? strength, double? liquid}) => EchoGlass(
     strength: strength ?? this.strength,
-    clear: clear ?? this.clear,
+    liquid: liquid ?? this.liquid,
   );
 
   @override
@@ -37,7 +49,7 @@ class EchoGlass extends ThemeExtension<EchoGlass> {
       ? this
       : EchoGlass(
           strength: strength + (other.strength - strength) * t,
-          clear: clear + (other.clear - clear) * t,
+          liquid: liquid + (other.liquid - liquid) * t,
         );
 }
 
@@ -72,11 +84,11 @@ class EchoTheme {
     required Settings settings,
   }) {
     final pureBlack = settings.pureBlack && brightness == Brightness.dark;
-    final clear = settings.themeColor == Settings.clearThemeColor;
+    final liquid = settings.themeColor == Settings.liquidGlassThemeColor;
     var scheme = ColorScheme.fromSeed(
-      seedColor: clear ? const Color(0xFF777777) : Color(settings.themeColor),
+      seedColor: liquid ? const Color(0xFF777777) : Color(settings.themeColor),
       brightness: brightness,
-      dynamicSchemeVariant: clear
+      dynamicSchemeVariant: liquid
           ? DynamicSchemeVariant.monochrome
           : DynamicSchemeVariant.tonalSpot,
     );
@@ -93,7 +105,7 @@ class EchoTheme {
     final family = _fontFamily(settings.appFont);
     final glass = EchoGlass(
       strength: settings.transparentTheme ? 1 : 0,
-      clear: clear ? 1 : 0,
+      liquid: liquid ? 1 : 0,
     );
     final cardColor = glass.cardColor(scheme);
     final panelColor = glass.panelColor(scheme);
@@ -140,14 +152,14 @@ class EchoTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(cardRadius),
-          side: scheme.glassOutline,
+          side: glass.outline(scheme),
         ),
         margin: EdgeInsets.zero,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: cardColor,
         selectedColor: scheme.primaryContainer,
-        side: scheme.glassOutline,
+        side: glass.outline(scheme),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(chipRadius),
         ),
@@ -161,7 +173,7 @@ class EchoTheme {
         modalBackgroundColor: panelColor,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          side: scheme.glassOutline,
+          side: glass.outline(scheme),
         ),
         showDragHandle: true,
       ),
@@ -170,7 +182,7 @@ class EchoTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
-          side: scheme.glassOutline,
+          side: glass.outline(scheme),
         ),
       ),
       listTileTheme: ListTileThemeData(
@@ -235,16 +247,20 @@ extension EchoColors on ColorScheme {
 
   BoxDecoration glassSelection(EchoGlass glass) => BoxDecoration(
     borderRadius: BorderRadius.circular(28),
-    border: Border.all(color: glassRim.withValues(alpha: glass.mix(0.55, 0.8))),
+    border: Border.fromBorderSide(glass.outline(this)),
     gradient: LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
         Color.alphaBlend(
-          Colors.white.withValues(alpha: glass.mix(0.20, 0.33)),
+          Colors.white.withValues(alpha: glass.mix(0.20, 0.33, 0.62)),
           primaryContainer,
-        ).withValues(alpha: glass.mix(1, 0.90, 0.75)),
-        primaryContainer.withValues(alpha: glass.mix(1, 0.76, 0.55)),
+        ).withValues(alpha: glass.mix(1, 0.90, 0.72)),
+        primaryContainer.withValues(alpha: glass.mix(1, 0.86, 0.38)),
+        Color.alphaBlend(
+          Colors.white.withValues(alpha: glass.mix(0, 0.10, 0.29)),
+          primaryContainer,
+        ).withValues(alpha: glass.mix(1, 0.76, 0.61)),
       ],
     ),
   );
@@ -267,6 +283,17 @@ class _EchoPageTransitions extends PageTransitionsTheme {
     final glass = EchoGlass.of(context);
     final solid =
         scheme.surface == Colors.black || MediaQuery.highContrastOf(context);
+    final dark = scheme.brightness == Brightness.dark;
+    final upper = Color.lerp(
+      scheme.primary.withValues(alpha: glass.mix(0.12, 0.22)),
+      dark ? const Color(0xFF26354B) : const Color(0xFFDCEAF9),
+      glass.liquid,
+    )!;
+    final lower = Color.lerp(
+      scheme.tertiary.withValues(alpha: glass.mix(0.10, 0.23)),
+      dark ? const Color(0xFF2B263B) : const Color(0xFFE7E5F7),
+      glass.liquid,
+    )!;
     return super.buildTransitions(
       route,
       context,
@@ -281,19 +308,9 @@ class _EchoPageTransitions extends PageTransitionsTheme {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color.alphaBlend(
-                      scheme.primary.withValues(
-                        alpha: glass.mix(0.12, 0.22, 0.04),
-                      ),
-                      scheme.surface,
-                    ),
+                    Color.alphaBlend(upper, scheme.surface),
                     scheme.surface,
-                    Color.alphaBlend(
-                      scheme.tertiary.withValues(
-                        alpha: glass.mix(0.10, 0.23, 0.05),
-                      ),
-                      scheme.surface,
-                    ),
+                    Color.alphaBlend(lower, scheme.surface),
                   ],
                 ),
         ),

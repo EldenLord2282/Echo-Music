@@ -67,7 +67,8 @@ class Settings extends ChangeNotifier {
   bool get ambientLighting => _prefs.getBool('ambientLighting') ?? false;
   set ambientLighting(bool v) => _set('ambientLighting', v);
 
-  static const clearThemeColor = 0;
+  // Keep the saved value used by the previous Clear preset.
+  static const liquidGlassThemeColor = 0;
   static const defaultThemeColor = 0xFFED5564;
   int get themeColor =>
       _prefs.getInt('selectedThemeColor') ?? defaultThemeColor;

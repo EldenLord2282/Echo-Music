@@ -317,13 +317,14 @@ class EchoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final glass = EchoGlass.of(context);
     return Padding(
       padding: margin,
       child: Material(
-        color: color ?? EchoGlass.of(context).cardColor(scheme),
+        color: color ?? glass.cardColor(scheme),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: scheme.glassOutline,
+          side: glass.outline(scheme),
         ),
         child: InkWell(
           onTap: onTap,

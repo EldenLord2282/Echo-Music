@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show BlurStyle, MaskFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../playback/audio_handler.dart';
-import 'player_palette.dart';
 
 /// One audio subscription and animation clock, shared by every visible page.
 class AmbientLightingScope extends StatefulWidget {
@@ -33,19 +31,14 @@ class _AmbientLightingScopeState extends State<AmbientLightingScope>
   static final _beats = const EventChannel('echo_music/ambient_beats')
       .receiveBroadcastStream();
   final _light = _AmbientLight();
-  final _clock = Stopwatch()..start();
   late final Ticker _ticker = createTicker(_tick);
   late final StreamSubscription<PlayerState> _playback;
   StreamSubscription<dynamic>? _nativeBeats;
   late bool _foreground;
   bool _reduceMotion = false;
   bool _playing = false;
-  ColorScheme? _scheme;
   String? _track;
-  String? _artwork;
-  double _lastTick = 0;
-
-  double get _time => _clock.elapsedMicroseconds / 1000000;
+  Duration _lastTick = Duration.zero;
 
   @override
   void initState() {
@@ -63,7 +56,6 @@ class _AmbientLightingScopeState extends State<AmbientLightingScope>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _scheme = Theme.of(context).colorScheme;
     _reduceMotion =
         MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.highContrastOf(context);
@@ -98,11 +90,6 @@ class _AmbientLightingScopeState extends State<AmbientLightingScope>
       _track = item?.id;
       _light.clearWaves();
     }
-    if (_playing && _scheme != null && item?.thumbnailUrl != _artwork) {
-      _artwork = item?.thumbnailUrl;
-      unawaited(_loadPalette(_artwork));
-    }
-
     if (widget.enabled &&
         _foreground &&
         !_reduceMotion &&
@@ -123,14 +110,6 @@ class _AmbientLightingScopeState extends State<AmbientLightingScope>
     }
   }
 
-  Future<void> _loadPalette(String? artwork) async {
-    final scheme = _scheme!;
-    final colors = artwork == null
-        ? null
-        : await PlayerPalette.extract(artwork, scheme: scheme);
-    if (mounted && _artwork == artwork) _light.setColors(colors);
-  }
-
   void _onBeat(dynamic event) {
     if (!_playing ||
         _reduceMotion ||
@@ -139,20 +118,21 @@ class _AmbientLightingScopeState extends State<AmbientLightingScope>
         event <= 0) {
       return;
     }
-    _light.addWave(_time, event.toDouble().clamp(0.0, 1.0));
+    _light.addWave(event.toDouble().clamp(0.0, 1.0));
     _wake();
   }
 
   void _wake() {
     if (_ticker.isActive) return;
-    _lastTick = _time;
+    _lastTick = Duration.zero;
     _ticker.start();
   }
 
-  void _tick(Duration _) {
-    final now = _time;
-    _light.advance(now, now - _lastTick);
-    _lastTick = now;
+  void _tick(Duration elapsed) {
+    final step = elapsed - _lastTick;
+    if (step < const Duration(milliseconds: 31)) return;
+    _lastTick = elapsed;
+    _light.advance((step.inMicroseconds / 1000000).clamp(0.0, 0.10));
     if (!_light.isMoving) _ticker.stop();
   }
 
@@ -200,14 +180,15 @@ class AmbientLightBackdrop extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
     return IgnorePointer(
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: _AmbientPainter(
-            light,
-            fallback: scheme.primary,
-            dark: overArtwork || scheme.brightness == Brightness.dark,
+      child: ClipRect(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _AmbientPainter(
+              light,
+              dark: overArtwork || scheme.brightness == Brightness.dark,
+            ),
+            size: Size.infinite,
           ),
-          size: Size.infinite,
         ),
       ),
     );
@@ -215,45 +196,50 @@ class AmbientLightBackdrop extends StatelessWidget {
 }
 
 class _Wave {
-  const _Wave(this.start, this.strength, this.right, this.center, this.phase);
+  const _Wave(
+    this.start,
+    this.strength,
+    this.right,
+    this.center,
+    this.phase,
+    this.hue,
+  );
 
-  static const lifetime = 1.45;
-  final double start, strength, center, phase;
+  static const lifetime = 1.85;
+  final double start, strength, center, phase, hue;
   final bool right;
 
   double ageAt(double time) => ((time - start) / lifetime).clamp(0.0, 1.0);
 
   double crestAt(double age) {
     final attack = Curves.easeOutCubic.transform((age / 0.22).clamp(0.0, 1.0));
-    return (attack * math.pow(1 - age, 1.65) * strength).toDouble();
+    return (attack * math.pow(1 - age, 1.35) * strength).toDouble();
   }
 }
 
 class _AmbientLight extends ChangeNotifier {
   final _random = math.Random();
   final waves = <_Wave>[];
-  List<Color>? colors;
+  late final double _startingHue = _random.nextDouble() * 360;
   double now = 0;
   double glow = 0;
   double target = 0;
 
-  bool get isMoving => glow != target || waves.isNotEmpty;
+  bool get isMoving => target > 0 || glow != target || waves.isNotEmpty;
 
-  void setColors(List<Color>? value) {
-    colors = value;
-    notifyListeners();
-  }
+  double get hue => (_startingHue + now * 9) % 360;
 
-  void addWave(double time, double strength) {
+  void addWave(double strength) {
     if (waves.length == 6) waves.removeAt(0);
     final right = waves.isEmpty ? _random.nextBool() : !waves.last.right;
     waves.add(
       _Wave(
-        time,
-        strength,
+        now,
+        0.4 + strength * 0.6,
         right,
         0.25 + _random.nextDouble() * 0.5,
         _random.nextDouble() * math.pi * 2,
+        (hue + 320 + _random.nextDouble() * 80 + (right ? 94 : 0)) % 360,
       ),
     );
   }
@@ -270,9 +256,9 @@ class _AmbientLight extends ChangeNotifier {
     notifyListeners();
   }
 
-  void advance(double time, double step) {
-    now = time;
-    waves.removeWhere((wave) => time - wave.start >= _Wave.lifetime);
+  void advance(double step) {
+    now += step;
+    waves.removeWhere((wave) => now - wave.start >= _Wave.lifetime);
     glow += (target - glow) * (1 - math.exp(-step * 6));
     if ((glow - target).abs() < 0.005) glow = target;
     notifyListeners();
@@ -280,46 +266,49 @@ class _AmbientLight extends ChangeNotifier {
 }
 
 class _AmbientPainter extends CustomPainter {
-  _AmbientPainter(this.light, {required this.fallback, required this.dark})
-    : super(repaint: light);
+  _AmbientPainter(this.light, {required this.dark}) : super(repaint: light);
 
   final _AmbientLight light;
-  final Color fallback;
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (light.glow <= 0 || size.isEmpty) return;
-    final colors = light.colors;
-    final first = _visibleColor(colors?.first ?? fallback);
-    final second = _visibleColor(
-      colors == null || colors.last.computeLuminance() < 0.012
-          ? colors?.first ?? fallback
-          : colors.last,
-    );
-    final bounds = Offset.zero & size;
+    final drift = light.now * 0.62;
 
-    void glow(Offset center, Color color) {
+    // A visible, slow wash also works while the player has no beat samples.
+    // These glows never reach the middle of the screen.
+    void glow(Offset center, double hue, double reach) {
+      final color = _color(hue);
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(size.width * reach, size.height * 0.48);
+      final glowBounds = Rect.fromCircle(center: Offset.zero, radius: 1);
       canvas.drawRect(
-        bounds,
+        glowBounds,
         Paint()
-          ..shader =
-              RadialGradient(
-                colors: [
-                  color.withValues(alpha: light.glow * (dark ? 0.09 : 0.065)),
-                  color.withValues(alpha: 0),
-                ],
-              ).createShader(
-                Rect.fromCircle(
-                  center: center,
-                  radius: size.shortestSide * 0.55,
-                ),
-              ),
+          ..shader = RadialGradient(
+            colors: [
+              color.withValues(alpha: light.glow * (dark ? 0.37 : 0.26)),
+              color.withValues(alpha: light.glow * (dark ? 0.18 : 0.12)),
+              color.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.46, 1],
+          ).createShader(glowBounds),
       );
+      canvas.restore();
     }
 
-    glow(Offset(0, size.height * 0.14), first);
-    glow(Offset(size.width, size.height * 0.86), second);
+    glow(
+      Offset(0, size.height * (0.31 + 0.17 * math.sin(drift))),
+      light.hue,
+      0.43,
+    );
+    glow(
+      Offset(size.width, size.height * (0.69 + 0.17 * math.cos(drift * 0.81))),
+      (light.hue + 94) % 360,
+      0.43,
+    );
 
     // Cap overlapped crests without dimming a strong beat just because older
     // waves are still fading out.
@@ -328,31 +317,21 @@ class _AmbientPainter extends CustomPainter {
       (sum, wave) => sum + wave.crestAt(wave.ageAt(light.now)),
     );
     final maxAlpha =
-        (dark ? 0.18 : 0.13) * light.glow / math.max(1, totalCrest);
+        (dark ? 0.56 : 0.42) * light.glow / math.max(1, totalCrest);
     for (final wave in light.waves) {
       final age = wave.ageAt(light.now);
       final crest = wave.crestAt(age);
       if (crest <= 0) continue;
-      _drawWave(
-        canvas,
-        size,
-        wave,
-        age,
-        crest,
-        maxAlpha,
-        wave.right ? second : first,
-      );
+      _drawWave(canvas, size, wave, age, crest, maxAlpha, _color(wave.hue));
     }
   }
 
-  Color _visibleColor(Color color) {
-    final hsl = HSLColor.fromColor(color);
-    return hsl
-        .withLightness(
-          hsl.lightness.clamp(dark ? 0.43 : 0.29, dark ? 0.77 : 0.57),
-        )
-        .toColor();
-  }
+  Color _color(double hue) => HSLColor.fromAHSL(
+    1,
+    hue,
+    dark ? 0.90 : 0.82,
+    dark ? 0.63 : 0.49,
+  ).toColor();
 
   void _drawWave(
     Canvas canvas,
@@ -363,10 +342,10 @@ class _AmbientPainter extends CustomPainter {
     double maxAlpha,
     Color color,
   ) {
-    final depth = math.min(120.0, size.width * 0.26) * (0.35 + 0.65 * crest);
+    final depth = math.min(190.0, size.width * 0.41) * (0.40 + 0.6 * crest);
     final center =
         size.height * (wave.center + (wave.right ? -1 : 1) * age * 0.12);
-    final halfHeight = size.height * (0.22 + 0.20 * age);
+    final halfHeight = size.height * (0.25 + 0.27 * age);
     final path = Path()..moveTo(0, center - halfHeight);
 
     for (var point = 0; point <= 24; point++) {
@@ -390,7 +369,7 @@ class _AmbientPainter extends CustomPainter {
         ..shader = LinearGradient(
           colors: [
             color.withValues(alpha: maxAlpha * crest),
-            color.withValues(alpha: maxAlpha * crest * 0.34),
+            color.withValues(alpha: maxAlpha * crest * 0.50),
             color.withValues(alpha: 0),
           ],
           stops: const [0, 0.45, 1],
@@ -401,7 +380,5 @@ class _AmbientPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AmbientPainter oldDelegate) =>
-      fallback != oldDelegate.fallback ||
-      dark != oldDelegate.dark ||
-      light != oldDelegate.light;
+      dark != oldDelegate.dark || light != oldDelegate.light;
 }
