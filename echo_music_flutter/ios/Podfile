@@ -37,6 +37,7 @@ target 'Runner' do
 end
 
 post_install do |installer|
+  player_hook_installed = false
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     next unless target.name == 'just_audio'
@@ -60,5 +61,7 @@ post_install do |installer|
     path = 'Target Support Files/just_audio/EchoAudioPlayer.m'
     File.write(File.join(installer.sandbox.root, path), player_code)
     source.file_ref = target.project.main_group.new_file(path) unless source.file_ref.display_name == 'EchoAudioPlayer.m'
+    player_hook_installed = true
   end
+  raise 'The iOS ambient audio hook requires the just_audio CocoaPod.' unless player_hook_installed
 end

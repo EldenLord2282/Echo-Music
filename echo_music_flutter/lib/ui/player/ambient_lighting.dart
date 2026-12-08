@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show BlurStyle, MaskFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -385,6 +386,7 @@ class _AmbientPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
         ..shader = LinearGradient(
           colors: [
             color.withValues(alpha: maxAlpha * crest),
