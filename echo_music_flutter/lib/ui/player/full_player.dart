@@ -18,6 +18,7 @@ import '../components/menus.dart';
 import '../components/thumbnail.dart';
 import '../shell/app_navigator.dart';
 import 'lyrics_view.dart';
+import 'ambient_lighting.dart';
 import 'player_palette.dart';
 import 'queue_sheet.dart';
 import '../components/watch_builder.dart';
@@ -99,6 +100,7 @@ class _FullPlayerState extends State<FullPlayer> {
                 colors: colors,
                 style: settings.playerBackground,
               ),
+              const AmbientLightBackdrop(overArtwork: true),
               SafeArea(
                 child: Column(
                   children: [

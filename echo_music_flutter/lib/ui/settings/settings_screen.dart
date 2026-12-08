@@ -122,7 +122,9 @@ class _Group extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final glass = EchoGlass.of(context);
     return Material(
-      color: scheme.surfaceContainerHigh.withValues(alpha: glass.mix(1, 0.44)),
+      color: scheme.surfaceContainerHigh.withValues(
+        alpha: glass.mix(1, 0.44, 0.25),
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
         side: glass.strength > 0 ? scheme.glassOutline : BorderSide.none,
@@ -381,6 +383,11 @@ class AppearanceSettings extends StatelessWidget {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
+                  ChoiceChip(
+                    label: const Text('Clear'),
+                    selected: s.themeColor == Settings.clearThemeColor,
+                    onSelected: (_) => s.themeColor = Settings.clearThemeColor,
+                  ),
                   for (final c in colors)
                     GestureDetector(
                       onTap: () => s.themeColor = c,
@@ -407,6 +414,27 @@ class AppearanceSettings extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+          ],
+        ),
+        _Group(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Ambient Lighting',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            _Switch(
+              icon: Icons.waves_rounded,
+              title: 'Follow the beat',
+              subtitle: 'Soft waves in the colours of the cover art',
+              value: s.ambientLighting,
+              onChanged: (v) => s.ambientLighting = v,
             ),
           ],
         ),

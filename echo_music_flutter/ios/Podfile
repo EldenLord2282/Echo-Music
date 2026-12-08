@@ -39,5 +39,26 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    next unless target.name == 'just_audio'
+
+    # just_audio owns the AVPlayer. Publish its creation so Runner can attach
+    # an optional read-only audio tap. Compile a generated copy of the source
+    # so CocoaPods doesn't change the shared Flutter package cache.
+    source = target.source_build_phase.files.find do |file|
+      ['AudioPlayer.m', 'EchoAudioPlayer.m'].include?(file.file_ref&.display_name)
+    end
+    player_file = File.join(__dir__, '.symlinks/plugins/just_audio/darwin/just_audio/Sources/just_audio/AudioPlayer.m')
+    player_code = File.read(player_file)
+    allocation = '_player = [[AVQueuePlayer alloc] initWithItems:@[]];'
+    unless source && player_code.scan(allocation).length == 1
+      raise 'The just_audio iOS player changed. Update the ambient audio hook before building.'
+    end
+    player_code = player_code.sub(allocation) do |line|
+      line + "\n        [[NSNotificationCenter defaultCenter] postNotificationName:@\"EchoAmbientPlayerCreated\" object:_player];"
+    end
+    player_code = player_code.gsub('"./include/just_audio/', "\"#{File.dirname(player_file)}/include/just_audio/")
+    path = 'Target Support Files/just_audio/EchoAudioPlayer.m'
+    File.write(File.join(installer.sandbox.root, path), player_code)
+    source.file_ref = target.project.main_group.new_file(path) unless source.file_ref.display_name == 'EchoAudioPlayer.m'
   end
 end

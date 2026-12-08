@@ -1,35 +1,44 @@
 import 'package:flutter/material.dart';
 
 import '../data/settings.dart';
+import '../ui/player/ambient_lighting.dart';
 
 /// Intensity of the transparent appearance, interpolated with the app theme.
 class EchoGlass extends ThemeExtension<EchoGlass> {
-  const EchoGlass({this.strength = 0});
+  const EchoGlass({this.strength = 0, this.clear = 0});
 
   final double strength;
+  final double clear;
 
   static EchoGlass of(BuildContext context) =>
       MediaQuery.highContrastOf(context)
       ? const EchoGlass()
       : Theme.of(context).extension<EchoGlass>() ?? const EchoGlass();
 
-  double mix(double standard, double transparent) =>
-      standard + (transparent - standard) * strength;
+  double mix(double standard, double transparent, [double? untinted]) =>
+      standard +
+      (transparent - standard) * strength +
+      ((untinted ?? transparent) - transparent) * strength * clear;
 
   Color cardColor(ColorScheme scheme) =>
-      scheme.surfaceContainerHighest.withValues(alpha: mix(0.55, 0.32));
+      scheme.surfaceContainerHighest.withValues(alpha: mix(0.55, 0.32, 0.16));
 
   Color panelColor(ColorScheme scheme) =>
-      scheme.surfaceContainerHigh.withValues(alpha: mix(0.96, 0.80));
+      scheme.surfaceContainerHigh.withValues(alpha: mix(0.96, 0.80, 0.68));
 
   @override
-  EchoGlass copyWith({double? strength}) =>
-      EchoGlass(strength: strength ?? this.strength);
+  EchoGlass copyWith({double? strength, double? clear}) => EchoGlass(
+    strength: strength ?? this.strength,
+    clear: clear ?? this.clear,
+  );
 
   @override
   EchoGlass lerp(covariant EchoGlass? other, double t) => other == null
       ? this
-      : EchoGlass(strength: strength + (other.strength - strength) * t);
+      : EchoGlass(
+          strength: strength + (other.strength - strength) * t,
+          clear: clear + (other.clear - clear) * t,
+        );
 }
 
 /// Echo Music's accent palette and glass surfaces for light and dark mode.
@@ -63,10 +72,13 @@ class EchoTheme {
     required Settings settings,
   }) {
     final pureBlack = settings.pureBlack && brightness == Brightness.dark;
+    final clear = settings.themeColor == Settings.clearThemeColor;
     var scheme = ColorScheme.fromSeed(
-      seedColor: Color(settings.themeColor),
+      seedColor: clear ? const Color(0xFF777777) : Color(settings.themeColor),
       brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
+      dynamicSchemeVariant: clear
+          ? DynamicSchemeVariant.monochrome
+          : DynamicSchemeVariant.tonalSpot,
     );
     if (pureBlack) {
       scheme = scheme.copyWith(
@@ -79,9 +91,10 @@ class EchoTheme {
       );
     }
     final family = _fontFamily(settings.appFont);
-    final glass = settings.transparentTheme
-        ? const EchoGlass(strength: 1)
-        : const EchoGlass();
+    final glass = EchoGlass(
+      strength: settings.transparentTheme ? 1 : 0,
+      clear: clear ? 1 : 0,
+    );
     final cardColor = glass.cardColor(scheme);
     final panelColor = glass.panelColor(scheme);
     final base = ThemeData(
@@ -230,8 +243,8 @@ extension EchoColors on ColorScheme {
         Color.alphaBlend(
           Colors.white.withValues(alpha: glass.mix(0.20, 0.33)),
           primaryContainer,
-        ).withValues(alpha: glass.mix(1, 0.90)),
-        primaryContainer.withValues(alpha: glass.mix(1, 0.76)),
+        ).withValues(alpha: glass.mix(1, 0.90, 0.75)),
+        primaryContainer.withValues(alpha: glass.mix(1, 0.76, 0.55)),
       ],
     ),
   );
@@ -269,18 +282,25 @@ class _EchoPageTransitions extends PageTransitionsTheme {
                   end: Alignment.bottomRight,
                   colors: [
                     Color.alphaBlend(
-                      scheme.primary.withValues(alpha: glass.mix(0.12, 0.22)),
+                      scheme.primary.withValues(
+                        alpha: glass.mix(0.12, 0.22, 0.04),
+                      ),
                       scheme.surface,
                     ),
                     scheme.surface,
                     Color.alphaBlend(
-                      scheme.tertiary.withValues(alpha: glass.mix(0.10, 0.23)),
+                      scheme.tertiary.withValues(
+                        alpha: glass.mix(0.10, 0.23, 0.05),
+                      ),
                       scheme.surface,
                     ),
                   ],
                 ),
         ),
-        child: child,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [const AmbientLightBackdrop(), child],
+        ),
       ),
     );
   }

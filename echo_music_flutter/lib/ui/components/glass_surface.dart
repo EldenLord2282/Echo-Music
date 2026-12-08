@@ -45,13 +45,13 @@ class GlassSurface extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: [
                   tint.withValues(
-                    alpha: highContrast ? 1 : glass.mix(0.84, 0.57),
+                    alpha: highContrast ? 1 : glass.mix(0.84, 0.57, 0.38),
                   ),
                   scheme.surface.withValues(
-                    alpha: highContrast ? 1 : glass.mix(0.71, 0.39),
+                    alpha: highContrast ? 1 : glass.mix(0.71, 0.39, 0.20),
                   ),
                   tint.withValues(
-                    alpha: highContrast ? 1 : glass.mix(0.79, 0.47),
+                    alpha: highContrast ? 1 : glass.mix(0.79, 0.47, 0.30),
                   ),
                 ],
                 stops: const [0, 0.67, 1],

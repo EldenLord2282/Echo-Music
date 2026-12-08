@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'core/theme.dart';
 import 'data/settings.dart';
+import 'playback/player_controller.dart';
+import 'ui/player/ambient_lighting.dart';
 import 'ui/screens/account_screen.dart';
 import 'ui/screens/login_screen.dart';
 import 'ui/shell/app_navigator.dart';
@@ -51,7 +53,11 @@ class _EchoAppState extends State<EchoApp> {
             SystemChrome.setSystemUIOverlayStyle(
               dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
             );
-            return child!;
+            return AmbientLightingScope(
+              enabled: settings.ambientLighting,
+              handler: player.handler,
+              child: child!,
+            );
           },
           home: MainShell(initialTab: settings.defaultTab.index),
         );
